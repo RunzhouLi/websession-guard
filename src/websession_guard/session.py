@@ -218,12 +218,19 @@ class SafeWebSession:
             self._authenticated = True
 
     async def _login(self) -> None:
-        request = self._dialect.build_login_request(
+        raw_request = self._dialect.build_login_request(
             self._base_url, self._username, self._password
         )
+        body = await raw_request.aread()
+        request = self._client.build_request(
+            raw_request.method,
+            raw_request.url,
+            content=body or None,
+            headers=raw_request.headers,
+            timeout=self._request_timeout_seconds,
+            extensions=dict(raw_request.extensions),
+        )
         request.headers.setdefault("Cookie", "")
-        if "timeout" not in request.extensions:
-            request.extensions["timeout"] = httpx.Timeout(self._request_timeout_seconds).as_dict()
         try:
             response = await self._client.send(request, follow_redirects=False)
         except httpx.HTTPError:

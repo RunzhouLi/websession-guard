@@ -475,3 +475,106 @@ def test_invalid_paths_and_custom_default_headers() -> None:
             await client.aclose()
 
     asyncio.run(run())
+
+
+def test_login_request_merges_client_default_headers_matching_normal_requests() -> None:
+    async def run() -> None:
+        captured: dict[str, dict[str, str]] = {}
+
+        def handle(request: httpx.Request) -> httpx.Response:
+            captured[request.url.path] = dict(request.headers)
+            if request.url.path == "/auth/login":
+                return _login_ok("sid-1")
+            return httpx.Response(200, json={"ok": True})
+
+        client = httpx.AsyncClient(
+            transport=httpx.MockTransport(handle),
+            headers={"X-Client-Default": "from-client"},
+        )
+        session = SafeWebSession(
+            client,
+            base_url=BASE_URL,
+            username="alice",
+            password="secret-1",
+            dialect=ExampleLoginDialect(),
+            request_timeout_seconds=5,
+        )
+        try:
+            await session.post_json("/api/ping", {"k": "1"}, write=False)
+        finally:
+            await client.aclose()
+
+        login_headers = captured["/auth/login"]
+        normal_headers = captured["/api/ping"]
+
+        assert set(login_headers.keys()) == set(normal_headers.keys())
+        for name in (
+            "host",
+            "user-agent",
+            "accept",
+            "accept-encoding",
+            "connection",
+            "x-client-default",
+        ):
+            assert login_headers[name] == normal_headers[name]
+        assert login_headers["x-client-default"] == "from-client"
+
+    asyncio.run(run())
+
+
+def test_login_dialect_headers_and_timeout_override_client_defaults() -> None:
+    class CustomHeaderDialect(ExampleLoginDialect):
+        def build_login_request(
+            self, base_url: str, username: str, password: str
+        ) -> httpx.Request:
+            return httpx.Request(
+                "POST",
+                f"{base_url}/auth/login",
+                data={"username": username, "password": password},
+                headers={
+                    "User-Agent": "dialect-agent/1.0",
+                    "X-Shared": "from-dialect",
+                },
+                extensions={"timeout": httpx.Timeout(42).as_dict()},
+            )
+
+    async def run() -> None:
+        seen_login: list[httpx.Request] = []
+
+        def handle(request: httpx.Request) -> httpx.Response:
+            if request.url.path == "/auth/login":
+                seen_login.append(request)
+                return _login_ok("sid-1")
+            return httpx.Response(200, json={"ok": True})
+
+        client = httpx.AsyncClient(
+            transport=httpx.MockTransport(handle),
+            headers={
+                "User-Agent": "client-agent/1.0",
+                "X-Shared": "from-client",
+                "X-Client-Only": "kept",
+            },
+        )
+        session = SafeWebSession(
+            client,
+            base_url=BASE_URL,
+            username="alice",
+            password="secret-1",
+            dialect=CustomHeaderDialect(),
+            request_timeout_seconds=5,
+        )
+        try:
+            await session.ensure_login()
+        finally:
+            await client.aclose()
+
+        assert len(seen_login) == 1
+        req = seen_login[0]
+        assert req.headers["user-agent"] == "dialect-agent/1.0"
+        assert req.headers["x-shared"] == "from-dialect"
+        assert req.headers["x-client-only"] == "kept"
+        assert req.headers["accept"] == "*/*"
+        assert req.headers["cookie"] == ""
+        assert req.extensions["timeout"] == httpx.Timeout(42).as_dict()
+
+    asyncio.run(run())
