@@ -9,14 +9,26 @@ requires-python = ">=3.12"
 authors = [
   { name = "RunzhouLi" },
 ]
-keywords = ["httpx", "async", "session", "cookies", "idempotency", "web-client"]
+keywords = [
+  "httpx",
+  "async",
+  "session",
+  "cookies",
+  "idempotency",
+  "web-client",
+  "form-serialization",
+  "circuit-breaker",
+]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
   "License :: OSI Approved :: Apache Software License",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Topic :: Internet :: WWW/HTTP :: Session",
+  "Topic :: Software Development :: Libraries :: Python Modules",
   "Typing :: Typed",
 ]
 dependencies = [
@@ -25,8 +37,9 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/RunzhouLi/websession-guard"
-Repository = "https://github.com/RunzhouLi/websession-guard"
+Source = "https://github.com/RunzhouLi/websession-guard"
 Issues = "https://github.com/RunzhouLi/websession-guard/issues"
+Changelog = "https://github.com/RunzhouLi/websession-guard/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = [
